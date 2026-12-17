@@ -5,6 +5,7 @@ here only as a reference for the comparison, never by depgraph itself.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,11 +17,18 @@ NPM_TIMEOUT = 300
 USAGE = "usage: compare_with_npm.py NAME@VERSION [REGISTRY_URL]"
 
 
-def run_npm(args, folder):
+def run_npm(args, folder, allow_failure=False):
     """Run ``npm`` with ``args`` inside ``folder``; return its stdout."""
+    executable = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if executable is None:
+        raise OSError("npm не найден: установите Node.js с npm")
     done = subprocess.run(
-        ["npm", *args], cwd=folder, capture_output=True, text=True,
-        timeout=NPM_TIMEOUT, check=False)
+        [executable, *args], cwd=folder, capture_output=True, text=True,
+        timeout=NPM_TIMEOUT, check=False, encoding="utf-8", errors="replace")
+    if done.returncode and not allow_failure:
+        raise RuntimeError(f"npm {args[0]}: {done.stderr.strip()}")
+    if done.returncode:
+        print(f"предупреждение npm: {done.stderr.strip()}", file=sys.stderr)
     return done.stdout
 
 
@@ -42,7 +50,7 @@ def npm_nodes(spec):
         run_npm(["install", "--package-lock-only", "--ignore-scripts",
                  "--no-audit", "--no-fund", spec], folder)
         listing = run_npm(["ls", "--all", "--json", "--package-lock-only"],
-                          folder)
+                          folder, allow_failure=True)
     return collect_pairs(json.loads(listing))
 
 
@@ -81,7 +89,12 @@ def main(argv):
     if not argv:
         print(USAGE, file=sys.stderr)
         return 2
-    compare(argv[0], argv[1] if argv[1:] else DEFAULT_URL)
+    try:
+        compare(argv[0], argv[1] if argv[1:] else DEFAULT_URL)
+    except (OSError, RuntimeError, ValueError,
+            subprocess.SubprocessError) as error:
+        print(f"ошибка сравнения: {error}", file=sys.stderr)
+        return 1
     return 0
 
 
