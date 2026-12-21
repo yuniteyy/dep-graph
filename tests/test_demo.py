@@ -98,6 +98,16 @@ class DemoTests(unittest.TestCase):
             opener.assert_called_once()
         self.assertEqual(status, 0)
 
+    def test_open_image_on_mac(self):
+        """The macOS viewer is opened with a separate path argument."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "graph with spaces.png")
+            path.touch()
+            with patch("depgraph.demo.sys.platform", "darwin"), \
+                    patch("depgraph.demo.subprocess.run") as runner:
+                self.capture(demo.open_image, path)
+            runner.assert_called_once_with(["open", str(path)], check=True)
+
     def test_failed_image_keeps_source(self):
         """A renderer error leaves the real source but no new picture."""
         with tempfile.TemporaryDirectory() as folder:
@@ -116,6 +126,13 @@ class DemoTests(unittest.TestCase):
             status, _ = self.capture(demo.main, ["test"])
         self.assertEqual(status, 1)
         self.assertIn("unittest", runner.call_args.args[0])
+
+    def test_help_on_mac(self):
+        """Show portable command examples on macOS."""
+        with patch("depgraph.demo.os.name", "posix"):
+            status, output = self.capture(demo.main, ["help"])
+        self.assertEqual(status, 0)
+        self.assertIn("bash run.sh test", output)
 
     def test_original_cli(self):
         """Existing options are still forwarded unchanged."""

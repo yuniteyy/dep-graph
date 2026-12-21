@@ -136,15 +136,17 @@ def show_reverse():
 
 
 def open_image(path):
-    """Open a freshly generated PNG on Windows; print path elsewhere."""
+    """Open a freshly generated PNG on macOS/Windows; print its path."""
     if not path.is_file():
         print(f"Файл не найден: {path}")
         return
-    if os.name == "nt":
-        try:
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", str(path)], check=True)
+        elif os.name == "nt":
             os.startfile(str(path))
-        except OSError as error:
-            print(f"Открой изображение вручную: {error}")
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Открой изображение вручную: {error}")
     print(f"Изображение: {path}")
 
 
@@ -347,6 +349,16 @@ def menu():
             return 0
 
 
+def show_help():
+    """Print shortcut examples for the current operating system."""
+    print(MENU)
+    command = "run" if os.name == "nt" else "bash run.sh"
+    for name in ("test", "all", "custom", "npm", "image"):
+        print(f"{command} {name}")
+    print(f"{command} --help — исходные параметры CLI")
+    return 0
+
+
 def main(argv=None):
     """Dispatch shortcuts; retain all original command-line options."""
     args = sys.argv[1:] if argv is None else argv
@@ -361,10 +373,7 @@ def main(argv=None):
         if name in ACTIONS:
             return safe_call(ACTIONS[name])
         if name == "help":
-            print(MENU)
-            print("run test | run all | run custom | run npm | run image")
-            print("run --help — исходные параметры CLI")
-            return 0
+            return show_help()
     return app.main(args)
 
 
